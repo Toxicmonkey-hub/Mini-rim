@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Mini RimWorld Engine</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      background: #0f0f0f;
+      color: #e6e6e6;
+    }
+
+    #ui {
+      padding: 10px;
+    }
+
+    button {
+      margin: 5px;
+      padding: 10px;
+      background: #4a7c59;
+      color: white;
+      border: none;
+    }
+
+    .box {
+      background: #1c1c1c;
+      padding: 10px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div id="ui">
+  <h2>🏕️ Mini RimWorld Engine</h2>
+
+  <button onclick="nextTick()">⏭️ Next Tick</button>
+  <button onclick="addColonist()">➕ Recruit</button>
+  <button onclick="buildWall()">🧱 Build Wall</button>
+
+  <div id="log" class="box">Loading world...</div>
+</div>
+
+<script>
+
+// ---------- WORLD ----------
+let world = JSON.parse(localStorage.getItem("rimworld")) || {
+  day: 1,
+  food: 20,
+  wood: 15,
+  walls: 0,
+  colonists: [
+    createColonist("Alex"),
+    createColonist("Sam")
+  ]
+};
+
+// ---------- COLONIST ----------
+function createColonist(name) {
+  return {
+    name,
+    hp: 100,
+    hunger: 100,
+    rest: 100,
+    job: "idle"
+  };
+}
+
+// ---------- SAVE ----------
+function save() {
+  localStorage.setItem("rimworld", JSON.stringify(world));
+}
+
+// ---------- LOG ----------
+function log(t) {
+  document.getElementById("log").innerHTML = t;
+}
+
+// ---------- AI ----------
+function updateAI(c) {
+
+  // needs decay
+  c.hunger -= 5;
+  c.rest -= 4;
+
+  if (c.hp <= 0) return;
+
+  if (c.hunger < 40) {
+    c.job = "eat";
+  } else if (c.rest < 40) {
+    c.job = "rest";
+  } else if (world.food < 10) {
+    c.job = "hunt";
+  } else if (world.wood < 10) {
+    c.job = "gather";
+  } else {
+    c.job = "build";
+  }
+
+  // execute job
+  switch (c.job) {
+    case "eat":
+      if (world.food > 0) {
+        world.food--;
+        c.hunger += 30;
+      }
+      break;
+
+    case "rest":
+      c.rest += 25;
+      break;
+
+    case "hunt":
+      world.food += 3;
+      break;
+
+    case "gather":
+      world.wood += 3;
+      break;
+
+    case "build":
+      if (world.wood > 0) {
+        world.wood--;
+        world.walls++;
+      }
+      break;
+  }
+
+  // death
+  if (c.hunger <= 0) c.hp -= 20;
+  if (c.rest <= 0) c.hp -= 10;
+}
+
+// ---------- RAIDS ----------
+function raid() {
+  let strength = Math.random() * 100;
+  let defense = world.walls * 10 + world.colonists.length * 20;
+
+  if (strength > defense) {
+    world.food = Math.max(0, world.food - 10);
+    world.wood = Math.max(0, world.wood - 5);
+
+    world.colonists.forEach(c => c.hp -= 20);
+
+    return "⚔️ Raid! You were attacked and lost resources!";
+  }
+
+  return "🛡️ Raid defended successfully!";
+}
+
+// ---------- MAIN LOOP ----------
+function nextTick() {
+  world.day++;
+
+  world.colonists.forEach(updateAI);
+
+  let event = "";
+  if (Math.random() < 0.25) {
+    event = raid();
+  }
+
+  // cleanup dead
+  world.colonists = world.colonists.filter(c => c.hp > 0);
+
+  save();
+  render(event);
+}
+
+// ---------- ACTIONS ----------
+function addColonist() {
+  world.colonists.push(createColonist("Recruit " + world.colonists.length));
+  save();
+  render("➕ New colonist joined!");
+}
+
+function buildWall() {
+  if (world.wood > 0) {
+    world.wood--;
+    world.walls++;
+    save();
+    render("🧱 Built wall");
+  }
+}
+
+// ---------- UI ----------
+function render(event = "") {
+  log(`
+    📅 Day: ${world.day}<br>
+    🌾 Food: ${world.food} | 🪵 Wood: ${world.wood} | 🧱 Walls: ${world.walls}<br><br>
+
+    👥 Colonists:<br>
+    ${world.colonists.map(c =>
+      `${c.name} ❤️${c.hp} 🍗${c.hunger} 😴${c.rest} 🎯${c.job}`
+    ).join("<br>")}
+
+    <br><br>${event}
+  `);
+}
+
+render();
+
+</script>
+
+</body>
+</html>
